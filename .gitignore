@@ -1,0 +1,43 @@
+# Local credentials and deployment-specific settings
+.env
+.env.*
+!.env.example
+*.env
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.kubeconfig
+.npmrc
+.netrc
+.aws/
+.ssh/
+secrets/
+credentials*.json
+config/*
+!config/demo-releases.json
+# Case data, local databases, logs and exports
+*.db*
+*.sqlite*
+*.sql.gz
+*.dump
+*.log
+*.har
+*.csv
+*.zip
+data/
+exports/
+backups/
+# Dependency and build artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+node_modules/
+frontend/dist/
+coverage/
+.coverage
+.DS_Store
+.idea/
+.vscode/

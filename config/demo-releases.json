@@ -1,0 +1,10 @@
+{
+  "DemoSuite": {
+    "1.4": { "ga_date": "2022-11-18", "status": "GA", "default": true },
+    "1.5": { "ga_date": null, "status": "PLANNED" }
+  },
+  "DemoPlatform": {
+    "2.2": { "ga_date": "2022-04-01", "status": "GA", "default": true },
+    "2.3": { "ga_date": null, "status": "UNKNOWN" }
+  }
+}
