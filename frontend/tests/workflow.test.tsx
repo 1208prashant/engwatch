@@ -81,11 +81,19 @@ const entry: Entry = {
   ],
 };
 const me: Me = {
-  user: { sub: "m", owner: "demo-engineer", name: "Demo Engineer", team: "Support", lead: false },
+  user: {
+    sub: "m",
+    owner: "demo-engineer",
+    name: "Demo Engineer",
+    team: "Support",
+    lead: false,
+  },
   demo: true,
   public_enabled: false,
   versions: {
-    DemoSuite: { "1.4": { ga_date: "2022-11-18", status: "GA", default: true } },
+    DemoSuite: {
+      "1.4": { ga_date: "2022-11-18", status: "GA", default: true },
+    },
   },
   target: null,
 };
@@ -173,4 +181,44 @@ test("preview is non-posting and confirmation is disabled until acknowledged", a
     preview_hash: "single-use",
     confirmed: true,
   });
+});
+
+test("engineering triage separates a customer escalation from Jira priority", async () => {
+  const { default: Triage } = await import("../src/Triage");
+  vi.mocked(api).mockResolvedValueOnce([
+    {
+      case_id: "DEMO-008",
+      case_status: "Waiting on Engineering",
+      severity: "3",
+      escalation: "ESCALATED",
+      impact: "DEGRADED",
+      target: "DemoPlatform 2.2",
+      last_modified: "2022-12-15",
+      verdict: "STILL_WAITING",
+      missing_issue_count: 0,
+      issues: [
+        {
+          key: "DEMOPLAT-108",
+          work_type: "Backport",
+          status: "In Progress",
+          priority: "Medium",
+          fix_versions: [],
+        },
+      ],
+    },
+  ]);
+  render(<Triage />);
+  const u = userEvent.setup();
+  await screen.findByText("DEMO-008");
+  const table = screen.getByRole("table");
+  expect(within(table).getByText("Escalated")).toBeTruthy();
+  expect(table.textContent).toContain("Jira priority: Medium");
+  expect(table.textContent).toContain("Backport");
+  expect(table.textContent).toContain("Still waiting");
+  await u.selectOptions(
+    screen.getByRole("combobox", { name: "Escalation" }),
+    "NOT_ESCALATED",
+  );
+  expect(screen.queryByText("DEMO-008")).toBeNull();
+  expect(screen.queryByRole("button", { name: /post|draft/i })).toBeNull();
 });

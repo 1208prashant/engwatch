@@ -1,7 +1,7 @@
 import json, threading, time
 from datetime import datetime, timezone
 from fastapi import HTTPException
-from .models import WOE
+from .models import WOE, TriageCase, TriageIssue
 from .adapters import CaseClient, JiraClient, VersionClient
 from .engine import CAPS, KEY, evaluate, extract
 from .store import Store, canonical, digest, now, verdicts
@@ -189,6 +189,54 @@ class Service:
             rows.append(data)
         rank = {"READY_TO_UPDATE": 0, "PARTIAL": 1, "STILL_WAITING": 2}
         return sorted(rows, key=lambda r: rank[r["evaluation"]["verdict"]])
+
+    def triage(self, user, fresh=False):
+        # The identity provider grants engineering a dedicated list of support
+        # owners. Do not reuse that wider scope for timelines or write APIs.
+        owners = tuple(dict.fromkeys([*user.owners, *user.triage_owners]))
+        seen, rows = set(), []
+        for owner in owners:
+            for listed in self.case.list_my_cases(owner, WOE):
+                n = listed.caseNumber
+                if n in seen or listed.isClosed or listed.status != WOE:
+                    continue
+                seen.add(n)
+                snapshot = self.resolve(owner, n, fresh=fresh)
+                c = snapshot["case"]
+                issues = [
+                    TriageIssue(
+                        key=i["key"],
+                        work_type=(
+                            "Backport"
+                            if "backport" in {x.lower() for x in i["labels"]}
+                            else i["issuetype"]
+                        ),
+                        status=i["status"],
+                        priority=i["priority"],
+                        fix_versions=i["fixVersions"],
+                    )
+                    for i in snapshot["issues"]
+                ]
+                rows.append(
+                    TriageCase(
+                        case_id=n,
+                        case_status=c["status"],
+                        severity=c["severity"],
+                        escalation=c.get("escalation", "UNKNOWN"),
+                        impact=c.get("customerImpact", "UNKNOWN"),
+                        target=snapshot["evaluation"]["target"],
+                        verdict=snapshot["evaluation"]["verdict"],
+                        last_modified=c["lastModifiedDate"],
+                        issues=issues,
+                        missing_issue_count=len(
+                            set(snapshot["sources"]) - {i.key for i in issues}
+                        ),
+                    )
+                )
+        # Display order, not a Jira priority or a delivery commitment.
+        rows.sort(key=lambda r: r.last_modified, reverse=True)
+        rows.sort(key=lambda r: r.escalation != "ESCALATED")
+        return rows
 
     def refresh_active(self):
         with self.mutex:

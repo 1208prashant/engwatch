@@ -1419,3 +1419,27 @@ dialog::backdrop {
     animation: none;
   }
 }
+
+.triage td {
+  vertical-align: top;
+  line-height: 1.55;
+}
+.triage .secondary small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.triage .urgent {
+  color: #883c21;
+}
+.triage-work + .triage-work {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.triage .toolbar .muted {
+  font-size: 12px;
+}
+.triage .secondary {
+  min-width: 690px;
+}

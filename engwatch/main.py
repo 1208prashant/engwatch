@@ -1,7 +1,7 @@
 import asyncio, json, os
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
-from typing import Optional
+from typing import Optional, List
 from urllib.parse import urlsplit
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.responses import JSONResponse
@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from .adapters import Hydra, Jira, Versions, MockClients
 from .auth import Auth
 from .engine import KEY
-from .models import Visibility, User
+from .models import Visibility, User, TriageCase
 from .service import Service
 from .store import Store, prefs
 
@@ -146,19 +146,28 @@ def create_app(db_url=None, demo=None, public=None):
             ),
         }
 
+    def support_only(u: User = Depends(auth)):
+        if not u.support_access:
+            raise HTTPException(403, "Support access required.")
+        return u
+
+    @app.get("/engineering/triage", response_model=List[TriageCase])
+    def engineering_triage(refresh: bool = False, u: User = Depends(auth)):
+        return svc.triage(u, fresh=refresh)
+
     @app.get("/me")
     def me(u: User = Depends(auth)):
         row = store.get(prefs, u.sub)
         return {
-            "user": u,
-            "public_enabled": public,
+            "user": u.model_dump(exclude={"triage_owners"}),
+            "public_enabled": public and u.support_access,
             "versions": versions.versions(),
             "target": json.loads(row["value"]) if row else None,
             "demo": demo,
         }
 
     @app.put("/me/preferences")
-    def preferences(b: Preference, u: User = Depends(auth)):
+    def preferences(b: Preference, u: User = Depends(support_only)):
         if b.target and b.target not in [
             f"{p} {v}" for p, vs in versions.versions().items() for v in vs
         ]:
@@ -168,26 +177,28 @@ def create_app(db_url=None, demo=None, public=None):
 
     @app.get("/cases/woe")
     def cases_list(
-        target: Optional[str] = None, refresh: bool = False, u: User = Depends(auth)
+        target: Optional[str] = None,
+        refresh: bool = False,
+        u: User = Depends(support_only),
     ):
         return svc.listing(u, target, refresh)
 
     @app.post("/cases/{n}/evaluate")
-    def check(n: str, b: Body, u: User = Depends(auth)):
+    def check(n: str, b: Body, u: User = Depends(support_only)):
         return svc.resolve(svc.access(u, n), n, b.version, True)
 
     @app.post("/cases/{n}/draft")
-    def draft(n: str, b: Draft, u: User = Depends(auth)):
+    def draft(n: str, b: Draft, u: User = Depends(support_only)):
         return svc.review(u, n, b)
 
     @app.post("/cases/{n}/update")
-    def post(n: str, b: Update, u: User = Depends(auth)):
+    def post(n: str, b: Update, u: User = Depends(support_only)):
         if not b.confirmed:
             raise HTTPException(422, "Explicit confirmation is required.")
         return svc.review(u, n, b, True)
 
     @app.get("/audit")
-    def audit(u: User = Depends(auth)):
+    def audit(u: User = Depends(support_only)):
         return store.audit(list(svc.scope(u)))
 
     dist = ROOT / "frontend/dist"

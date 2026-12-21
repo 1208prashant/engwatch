@@ -184,3 +184,121 @@ def test_no_cross_origin_mutation(env):
         ).status_code
         == 403
     )
+
+
+def test_triage_escalation_is_not_priority_or_delivery(env):
+    c, _, s = env
+    rows = c.get("/engineering/triage").json()
+    assert rows[0]["case_id"] == "DEMO-008"
+    row = rows[0]
+    assert row["escalation"] == "ESCALATED" and row["impact"] == "DEGRADED"
+    assert (
+        row["case_status"] == "Waiting on Engineering"
+        and row["target"] == "DemoPlatform 2.2"
+    )
+    assert (
+        row["issues"][0]["work_type"] == "Backport"
+        and row["issues"][0]["priority"] == "Medium"
+    )
+    assert (
+        row["verdict"] == "STILL_WAITING"
+        and s.jira.issues["DEMOPLAT-108"].priority == "Medium"
+    )
+    assert (
+        next(x for x in rows if x["case_id"] == "DEMO-005")["escalation"]
+        == "NOT_ESCALATED"
+    )
+    assert (
+        next(x for x in rows if x["case_id"] == "DEMO-002")["escalation"] == "UNKNOWN"
+    )
+    assert (
+        len(s.case.fetch_case_comments("DEMO-008")) == 2
+        and c.get("/audit").json() == []
+    )
+
+
+def test_engineering_reads_only_scoped_redacted_triage(env):
+    c, a, s = env
+    s.case.owners["DEMO-008"] = "team-alpha"
+    viewer = User(
+        sub="triager",
+        owner="",
+        name="Reviewer",
+        team="Product engineering",
+        support_access=False,
+        triage_owners=["team-alpha"],
+    )
+    a.dependency_overrides[a.state.auth] = lambda: viewer
+    response = c.get("/engineering/triage")
+    assert response.status_code == 200
+    rows = response.json()
+    assert [r["case_id"] for r in rows] == ["DEMO-008"]
+    assert set(rows[0]) == {
+        "case_id",
+        "case_status",
+        "severity",
+        "escalation",
+        "impact",
+        "target",
+        "verdict",
+        "last_modified",
+        "issues",
+        "missing_issue_count",
+    }
+    assert set(rows[0]["issues"][0]) == {
+        "key",
+        "work_type",
+        "status",
+        "priority",
+        "fix_versions",
+    }
+    assert not c.get("/me").json()["public_enabled"]
+    assert c.get("/audit").status_code == 403 and c.get("/cases/woe").status_code == 403
+    assert c.post("/cases/DEMO-008/evaluate", json={}).status_code == 403
+    assert (
+        c.post("/cases/DEMO-008/draft", json={"visibility": "PRIVATE"}).status_code
+        == 403
+    )
+    assert (
+        c.post(
+            "/cases/DEMO-008/update",
+            json={
+                "version": "2.2",
+                "text": "x",
+                "visibility": "PRIVATE",
+                "preview_hash": "x" * 40,
+                "confirmed": True,
+            },
+        ).status_code
+        == 403
+    )
+    assert c.put("/me/preferences", json={"target": None}).status_code == 403
+    # Removing authorization must apply even with a populated snapshot cache.
+    viewer.triage_owners = []
+    assert (
+        c.get(
+            "/engineering/triage?owner=team-alpha", headers={"X-Role": "support-lead"}
+        ).json()
+        == []
+    )
+
+
+def test_dual_role_triage_grant_never_broadens_support_scope(env):
+    c, a, s = env
+    s.case.owners["DEMO-008"] = "other-owner"
+    reviewer = User(
+        sub="dual",
+        owner=DEMO_OWNER,
+        name="Reviewer",
+        team="Support",
+        triage_owners=["other-owner"],
+    )
+    a.dependency_overrides[a.state.auth] = lambda: reviewer
+    assert "DEMO-008" in {r["case_id"] for r in c.get("/engineering/triage").json()}
+    assert "DEMO-008" not in {
+        r["case"]["caseNumber"] for r in c.get("/cases/woe").json()
+    }
+    assert (
+        c.post("/cases/DEMO-008/draft", json={"visibility": "PRIVATE"}).status_code
+        == 404
+    )

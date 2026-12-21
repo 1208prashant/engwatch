@@ -4,6 +4,8 @@ from pydantic import BaseModel, Field
 
 Visibility = Literal["PRIVATE", "PUBLIC"]
 WOE = "Waiting on Engineering"
+Escalation = Literal["ESCALATED", "NOT_ESCALATED", "UNKNOWN"]
+Impact = Literal["PRODUCTION_BLOCKED", "DEGRADED", "WORKAROUND_AVAILABLE", "UNKNOWN"]
 
 
 class Case(BaseModel):
@@ -22,6 +24,8 @@ class Case(BaseModel):
     isClosed: bool
     externalLinks: List[str] = Field(default_factory=list)
     accountName: str = ""
+    escalation: Escalation = "UNKNOWN"
+    customerImpact: Impact = "UNKNOWN"
 
 
 class Comment(BaseModel):
@@ -71,10 +75,14 @@ class User(BaseModel):
     name: str
     team: str
     lead: bool = False
+    support_access: bool = True
+    triage_owners: List[str] = Field(default_factory=list)
     team_owners: List[str] = Field(default_factory=list)
 
     @property
     def owners(self):
+        if not self.support_access:
+            return ()
         return tuple(
             dict.fromkeys([self.owner] + (self.team_owners if self.lead else []))
         )
@@ -89,3 +97,24 @@ class Evaluation(BaseModel):
     companions: Dict[str, List[str]]
     ga_coverage: List[str]
     tp_coverage: List[str]
+
+
+class TriageIssue(BaseModel):
+    key: str
+    work_type: str
+    status: str
+    priority: Optional[str]
+    fix_versions: List[str]
+
+
+class TriageCase(BaseModel):
+    case_id: str
+    case_status: str
+    severity: str
+    escalation: Escalation
+    impact: Impact
+    target: str
+    verdict: str
+    last_modified: str
+    issues: List[TriageIssue]
+    missing_issue_count: int

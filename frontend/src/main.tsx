@@ -5,6 +5,7 @@ import {
   Check,
   ChevronRight,
   ClipboardCheck,
+  ClipboardList,
   Clock3,
   History,
   Layers3,
@@ -19,11 +20,17 @@ import { api, signIn } from "./api";
 import { date, ErrorBar } from "./shared";
 import Watchlist from "./Watchlist";
 import Review from "./Review";
+import Triage from "./Triage";
 import type { Entry, Me, Audit, Vis } from "./types";
 import "./style.css";
-type Page = "Watchlist" | "Release map" | "Audit trail";
-const pages: Page[] = ["Watchlist", "Release map", "Audit trail"];
-const pIcons = [Layers3, Boxes, History];
+type Page = "Engineering triage" | "Watchlist" | "Release map" | "Audit trail";
+const pages: Page[] = [
+  "Watchlist",
+  "Engineering triage",
+  "Release map",
+  "Audit trail",
+];
+const pIcons = [Layers3, ClipboardList, Boxes, History];
 const readPage = () =>
   pages.find(
     (p) => p.toLowerCase().replace(" ", "-") === location.hash.slice(1),
@@ -32,7 +39,7 @@ function App() {
   const [me, identity] = useState<Me>(),
     [rows, data] = useState<Entry[]>([]),
     [target, release] = useState(""),
-    [page, pick] = useState<Page>(readPage),
+    [selectedPage, pick] = useState<Page>(readPage),
     [audit, ledger] = useState<Audit[]>([]),
     [auditBusy, loadingAudit] = useState(false),
     [busy, working] = useState(true),
@@ -42,6 +49,8 @@ function App() {
     [toast, notify] = useState(""),
     [mobile, menu] = useState(false),
     [ready, boot] = useState(false);
+  const triageOnly = me?.user.support_access === false;
+  const page: Page = triageOnly ? "Engineering triage" : selectedPage;
   const seq = useRef(0);
   async function load(t: string, fresh = false) {
     const id = ++seq.current;
@@ -79,7 +88,12 @@ function App() {
         const m = await api<Me>("/me");
         identity(m);
         release(m.target || "");
-        await load(m.target || "");
+        if (
+          m.user.support_access !== false &&
+          readPage() !== "Engineering triage"
+        )
+          await load(m.target || "");
+        else working(false);
         boot(true);
       } catch (e) {
         err((e as Error).message);
@@ -103,6 +117,7 @@ function App() {
   }
   useEffect(() => {
     if (ready && page === "Audit trail") void auditLoad();
+    if (ready && page === "Watchlist" && !stamp) void load(target);
   }, [page, ready]);
   useEffect(() => {
     if (!toast) return;
@@ -132,11 +147,14 @@ function App() {
     void load(target, true);
   }
   const titles = {
+    "Engineering triage": "Engineering triage",
     Watchlist: "Engineering watchlist",
     "Release map": "Release map",
     "Audit trail": "Audit trail",
   };
   const subtitles = {
+    "Engineering triage":
+      "Review customer escalations alongside linked fixes and backports before setting priorities in Jira.",
     Watchlist:
       "Track engineering delivery and review customer updates in one place.",
     "Release map": "The release evidence used to evaluate your cases.",
@@ -165,10 +183,13 @@ function App() {
         <div className="sidebody">
           <div className="navcap">WORKSPACE</div>
           {pages.map((p, i) => {
+            if (triageOnly && p !== "Engineering triage") return null;
             const Icon = pIcons[i];
             return (
               <React.Fragment key={p}>
-                {i === 2 && <div className="navcap governance">GOVERNANCE</div>}
+                {p === "Audit trail" && (
+                  <div className="navcap governance">GOVERNANCE</div>
+                )}
                 <button
                   onClick={() => go(p)}
                   aria-current={page === p ? "page" : undefined}
@@ -199,7 +220,13 @@ function App() {
             </span>
             <div>
               <b>{me?.user.name || "EngWatch"}</b>
-              <small>{me?.user.lead ? "Team lead" : "Support engineer"}</small>
+              <small>
+                {triageOnly
+                  ? "Engineering reviewer"
+                  : me?.user.lead
+                    ? "Team lead"
+                    : "Support engineer"}
+              </small>
             </div>
           </div>
         </div>
@@ -235,14 +262,16 @@ function App() {
                 <span className="rule" />
                 {page === "Watchlist"
                   ? "CASE OPERATIONS"
-                  : page === "Release map"
-                    ? "RELEASE INTELLIGENCE"
-                    : "GOVERNANCE"}
+                  : page === "Engineering triage"
+                    ? "CUSTOMER ESCALATIONS"
+                    : page === "Release map"
+                      ? "RELEASE INTELLIGENCE"
+                      : "GOVERNANCE"}
               </div>
               <h1>{titles[page]}</h1>
               <p>{subtitles[page]}</p>
             </div>
-            {page !== "Release map" && (
+            {page !== "Release map" && page !== "Engineering triage" && (
               <button
                 className="btn refresh"
                 disabled={busy || auditBusy}
@@ -263,6 +292,7 @@ function App() {
             )}
           </div>
           {error && <ErrorBar msg={error} />}{" "}
+          {me && page === "Engineering triage" && <Triage />}
           {me && page === "Watchlist" && (
             <Watchlist
               rows={rows}

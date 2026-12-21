@@ -97,6 +97,12 @@ def seed():
                 )
             ],
             caseType="Support case",
+            escalation=(
+                "ESCALATED"
+                if num == "DEMO-008"
+                else "NOT_ESCALATED" if num == "DEMO-005" else "UNKNOWN"
+            ),
+            customerImpact="DEGRADED" if num == "DEMO-008" else "UNKNOWN",
             product=product,
             contactName="Demo contact",
             accountNumberRef="TENANT-"
@@ -138,6 +144,10 @@ def seed():
             updated=at,
             assignee="Engineering",
         )
+        if num == "DEMO-008":
+            issues[key].issuetype = "Bug"
+            issues[key].labels = ["backport"]
+            issues[key].priority = "Medium"
         if kind == "split":
             issues[key].links = [Link(relation="companion RFE", key="DEMOREQ-204")]
             issues["DEMOREQ-204"] = Issue(

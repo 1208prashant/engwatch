@@ -21,6 +21,7 @@ import {
   Target,
   X,
 } from "lucide-react";
+import { escalationLabel, impactLabel } from "./Triage";
 import type { Entry, Me, Verdict } from "./types";
 import {
   date,
@@ -41,6 +42,10 @@ function Details({ r }: { r: Entry }) {
         <span className="tag">{r.evaluation.target}</span>
       </div>
       <p className="muted">Customer ask: {r.case.description}</p>
+      <p className="muted">
+        Customer escalation: {escalationLabel[r.case.escalation || "UNKNOWN"]} ·
+        Impact: {impactLabel[r.case.customerImpact || "UNKNOWN"]}
+      </p>
       <div className="evidencegrid">
         <section>
           <h4>

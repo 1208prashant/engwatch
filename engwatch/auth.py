@@ -41,25 +41,34 @@ class Auth:
                 options={"require": ["exp", "iat", "sub", "iss", "aud"]},
             )
             roles = claims["roles"]
-            owner = claims["case_owner"]
+            owner = claims.get("case_owner", "")
+            support = isinstance(roles, list) and any(
+                r in roles for r in ("support-engineer", "support-lead")
+            )
+            engineering = isinstance(roles, list) and "engineering-triage" in roles
+            triage = claims.get("triage_owners", []) if engineering else []
             members = claims.get("team_owners", [])
             if (
                 not isinstance(roles, list)
                 or not isinstance(owner, str)
-                or not owner
+                or (support and not owner)
+                or not isinstance(triage, list)
+                or not all(isinstance(x, str) and x.strip() for x in triage)
                 or not isinstance(members, list)
                 or not all(isinstance(x, str) and x for x in members)
             ):
                 raise ValueError()
             if (
-                not {"support-engineer", "support-lead"}.intersection(roles)
+                not (support or engineering)
                 or "engwatch" not in claims.get("scope", "").split()
             ):
                 raise HTTPException(403, "EngWatch access not granted.")
             return User(
                 sub=claims["sub"],
                 owner=owner,
-                name=claims.get("name") or owner,
+                name=claims.get("name") or owner or "Engineering reviewer",
+                support_access=support,
+                triage_owners=triage,
                 team=claims.get("team") or "",
                 lead="support-lead" in roles,
                 team_owners=members,

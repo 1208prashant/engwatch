@@ -7,6 +7,8 @@ export interface Ticket {
   summary: string;
   description: string;
   product: string;
+  escalation?: import("./Triage").Escalation;
+  customerImpact?: import("./Triage").Impact;
   accountName: string;
   accountNumberRef: string;
   severity: string;
@@ -62,6 +64,7 @@ export interface Me {
     name: string;
     team: string;
     lead: boolean;
+    support_access?: boolean;
   };
   demo: boolean;
   public_enabled: boolean;

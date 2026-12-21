@@ -122,3 +122,20 @@ def test_oidc_verified_claims(monkeypatch):
     ]:
         with pytest.raises(HTTPException):
             auth(request(change))
+    eng = auth(
+        request(
+            {
+                "roles": ["engineering-triage"],
+                "case_owner": "",
+                "triage_owners": ["alpha"],
+                "team_owners": ["beta"],
+            }
+        )
+    )
+    assert (
+        not eng.support_access and eng.owners == () and eng.triage_owners == ["alpha"]
+    )
+    assert auth(request({"triage_owners": ["alpha"]})).triage_owners == []
+    assert auth(request({"roles": ["engineering-triage"]})).triage_owners == []
+    with pytest.raises(HTTPException):
+        auth(request({"roles": ["engineering-triage"], "triage_owners": "alpha"}))
